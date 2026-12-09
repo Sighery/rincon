@@ -1,16 +1,21 @@
 +++
-date = "2026-12-07T06:21:45+01:00"
-draft = true
-title = "Migrating to Post-Quantum Cryptography in sops-nix"
-summary = "No need to panic, the NSA only recommends immediate transition to PQC"
-series = ["NixOS", "sops-nix", "quantum"]
+date = "2026-12-10T00:00:00+00:00"
+draft = false
+title = "Migrating sops-nix secrets to Post-Quantum Cryptography"
+summary = "No need to panic, the NSA only recommends an immediate transition to PQC"
+series = ["NixOS", "sops-nix", "quantum", "cryptography"]
 +++
 
+{{< figure
+	src="feature.webp"
+	loading="eager"
+	fetchpriority="high"
+>}}
 
 I haven't been using sops-nix long, but in October of this year I wrote about
 my setup, [keeping secrets in a private repository][secrets article]. One of
 the reasons was my wariness of keeping secrets—even if encrypted—publicly
-listed. When I first set up sops-nix, there was no documentation whatsoever
+listed. When I first set up sops-nix there was no documentation whatsoever
 about PQC—Post-Quantum Cryptography—support, so I did some research and
 discovered it was fairly well supported through [Age]; I wrote about those
 findings [here][sops-nix PQC article], and then condensed that information and
@@ -22,7 +27,7 @@ switching to post-quantum keys by default, and deprecating all classical
 encryption keys effective immediately.
 
 Then an [NSA advisory comes out on the 2nd of December][NSA advisory]
-recommending an "immediate transition to Post-Quantum Crytography".
+recommending an "immediate transition to Post-Quantum Cryptography".
 Frustratingly, this advisory is very light on what prompted this situation,
 other than to say:
 
@@ -38,7 +43,7 @@ Curve25519/X25519/Ed25519) are likely broken or significantly weaker than we
 thought".
 
 Then Anthropic releases a
-[joint statement on the 2nd][Anthropic FAANGs joint statement], alongside
+[joint statement on the 2nd][Anthropic FAANGs joint statement] alongside
 Amazon, Apple, Cloudflare, Google, Meta, Microsoft, OpenAI, and Oracle, urging
 organisations to move to Post-Quantum Cryptography.
 
@@ -47,12 +52,12 @@ On the 3rd, Cloudflare publish an article about
 use PQC across all their products by 2029. Suddenly, they are prioritising
 this to be ready in 2027.
 
-On that same day, [Google announces][Chrome ECDSA drop] that "Chrome intends
-to stop trusting Certification Authority (CA) keys using ECDSA P-256
-(secp256r1)".
+On that same day, [Google announces][Chrome ECDSA drop] that "[a]s of March
+15, 2027, Chrome intends to stop trusting Certification Authority (CA) keys
+using ECDSA P-256 (secp256r1)".
 
 Tailscale also announces
-[Post-quantum key exchange support][Tailscale PQ key exchange].
+[post-quantum key exchange support][Tailscale PQ key exchange].
 
 On the 4th, [a GitHub employee states][GitHub ssh-mldsa44-ed25519] they are
 "tracking support for `ssh-mldsa44-ed25519` internally and it's something we
@@ -69,10 +74,10 @@ December 2 announcement".
 
 ## What to make of this?
 
-I have no inside knowledge, and I am also not a security researcher.
-Anthropic and OpenAI are financially invested in marketing their models'
-capabilities. For instance, their recent research on lattice cryptography,
-which prompted plenty of speculation and scary rumours. The Cryptography
+I have no inside knowledge, and I am also not a security researcher. Anthropic
+and OpenAI are financially invested in marketing their models' capabilities.
+Case in point: their recent papers on lattice cryptography, which prompted
+plenty of speculation and scary rumours before their release. The Cryptography
 Incident Review Group [concluded][CIRG lattice assessment] that "Anthropic's
 attack algorithm requires vastly more computation than the best previously
 known attacks. Those earlier attacks are already far beyond practical reach,
@@ -84,8 +89,8 @@ assigned to making this migration _right now_.
 
 Again, I am no security or cryptography researcher, nor do I have any inside
 knowledge. I am generally sceptic, but seeing the amount of headlines and the
-urgency in all these big corporations, I think it would be smart to err on the
-side of caution, and also move up my plans to migrate to PQC.
+urgency in all these big corporations, I thought it would be smart to err on
+the side of caution and also move up my plans to migrate to PQC.
 
 
 ## What should I use in sops-nix?
@@ -113,10 +118,11 @@ $ age-keygen -pq
 AGE-SECRET-KEY-PQ-1WCHW4QHFCDCCYT6KL8L7UAGU9X4ZP8SPJE425U5H358J26Y99HLS5K0ES3
 ```
 
+
 ## How to set up your secrets
 
 There is no objective best way of how to organise your secrets, but this is
-the structure I prefer.
+the structure I prefer:
 
 ```yaml { file=".sops.yaml" }
 keys:
@@ -165,9 +171,9 @@ Any secrets that should be shared between multiple hosts gets its own
 the secret. If a host doesn't need the secret, do not add it to the recipients
 list.
 
-### Each host gets its own recipient
+### Each host gets its own key
 
-Don't share keys between hosts. Think of it like OpenSSH host keys, each
+Do not share keys between hosts. Think of it like OpenSSH host keys, each
 machine gets their own. If you deploy a new host, generate its Age key,
 declare it as a new recipient in your `.sops.yaml`, then add new secrets and
 new `creation_rules` as needed.
@@ -195,22 +201,12 @@ that outputs the private key. So to edit `host_a`'s secrets through the
 $ cat admin_1.priv
 AGE-SECRET-KEY-1W0A53ET8X7W20E0VJG6ZWH6D97NKDY59Y5QVWAM6GRWJM2T23L5SKHP87Z
 
-# Editor mode
+# Enter the editor
 $ SOPS_AGE_KEY_FILE=admin_1.priv sops secrets/host_a/main.yaml
 
 # Dump decrypted to stdout
 $ SOPS_AGE_KEY_FILE=admin_1.priv sops decrypt secrets/host_a/main.yaml
-hello: Welcome to SOPS! Edit this file as you please!
-example_key: example_value
-# Example comment
-example_array:
-    - example_value1
-    - example_value2
-example_number: 1234.56789
-example_booleans:
-    - true
-    - false
-my_custom_key: my_custom_val
+secret_a: value1
 
 # Update encrypted files (e.g. after changing recipients)
 $ SOPS_AGE_KEY_FILE=admin_1.priv sops updatekeys **/*.yaml
@@ -228,23 +224,22 @@ $ SOPS_AGE_KEY_FILE=admin_1.priv sops updatekeys **/*.yaml
 
 Sops-nix offers a [home-manager module][sops-nix home-manager module] that you
 can use to decrypt secrets at the user-level. While it is a good option to
-have, you don't necessarily need it, especially if you use NixOS, and/or
-Home Manager bundled with it.
+have, you don't necessarily need it.
 
-The sops-nix home-manager module works quite differently from the NixOS
+The sops-nix Home Manager module works quite differently from the NixOS
 module. The most annoying change is that your host's key will not work with
-the home-manager module. This is obvious with a little thinking: the host's
-key is owned by root—and should be set to `600`, so a user-level module will
-never have the permissions necessary to access the host's key.
+the HM module. This is obvious in hindsight: the host's key is owned by
+root—and should be set to `600`, so a user-level module will never have the
+permissions necessary to read the host's key.
 
-So if you wanted user-level secrets, you would need to generate a new key per
-user, declare it in your `.sops.yaml`, and add it as a recipient to whichever
-files. Personally, I find this too much of a hassle, and most of my secrets
-are at the system-level.
+Therefore if you wanted to decrypt secrets at the user level, you would need
+to generate a new key per user, declare it in your `.sops.yaml`, and add it as
+a recipient to whichever files. Personally, I find this too much of a hassle;
+most of my secrets are at the system-level anyway.
 
-Turns out, if you use NixOS together with Home Manager, you can declare the
-secret decryption at the system-level, with the target user as the owner, and
-simply reference it in your Home Manager configuration through
+A better option, if you use NixOS together with Home Manager, is to declare
+the secret decryption at the system-level, with the target user as the owner,
+and simply reference it in your Home Manager configuration through
 [`osConfig`][home-manager osConfig]:
 
 ```nix { file="host_a/configuration.nix" }
@@ -279,19 +274,19 @@ simply reference it in your Home Manager configuration through
 
 ## Migrating to PQ Age keys
 
-### Adding new PQ recipients
+Here I will assume you go from a setup that already separates secrets per host
+and already uses admin keys, but the advice is generic enough that it will
+apply regardless. The whole process will be quite manual, and it will require
+multiple stages.
 
-Here I will assume you go from a setup that already separates secrets per
-host, and already uses admin keys, but the advice is generic enough that will
-apply regardless. The whole process will be quite manual, and will require
-running everything in stages until everything is migrated.
+### Stage 1: Add new PQ recipients
 
-First you should generate a new PQ key for every classical key you use.
+First, you should generate a new PQ key for every classical key you use.
 Afterwards, declare the new PQ keys, and add them as recipients to all the
 relevant targets. **Do not remove the classical recipients just yet**, those
 will be used to re-encrypt the files with the new PQ recipients.
 
-```diff { file=".sops.yaml" caption="I shortened the PQ public keys for brevity" }
+```diff { file=".sops.yaml" caption="I shortened the PQ public keys for display" }
 diff --git a/migration-pq/.sops.yaml b/migrating-pq/.sops.yaml
 index 87f8481..7a65822 100644
 --- a/migration-pq/.sops.yaml
@@ -385,7 +380,7 @@ Group 1
 2026/12/08 22:03:11 File /migration-pq/secrets/host_c/main.yaml synced with new keys
 ```
 
-### Deploying the new PQ keys to the hosts
+### Stage 2: Deploy the new PQ keys to the hosts
 
 Again this is subjective, but I like to place the PQ Age key in
 `/var/lib/sops-nix/age_key`. Whether you use this path or some other is
@@ -403,11 +398,11 @@ drwxr-xr-x 24 root root 4096 Dec  9 00:00 ..
 The containing directory should be set to `700`—or `1700` if you want to set
 the sticky bit—and owned by `root`, so no other user can traverse the
 directory. The Age key should likewise be owned by `root` and set to `600` to
-allow `root` to read and write the file—or `400` to allow only read.
+allow only `root` to read and write the file—or `400` to allow only read.
 
-To ensure these permissions you can declare them as `tmpfiles` rules in your
-NixOS configuration. This will be run at boot, or you can manually trigger it
-running `systemd-tmpfiles --create`:
+To ensure these permissions are always set, you can declare them as `tmpfiles`
+rules in your NixOS configuration. This will be run at boot, or you can
+manually trigger it by running `systemd-tmpfiles --create`:
 
 ```nix
 {
@@ -419,10 +414,11 @@ running `systemd-tmpfiles --create`:
 }
 ```
 
-### Configuring sops-nix to use the PQ key
+### Stage 3: Configure sops-nix to use the PQ key
 
-If you were using SSH—or GPG—keys before this will switch to an Age key, and
-optionally disable SSH and GPG key scanning:
+If you were using SSH—or GPG—keys before, this will switch to an Age key, and
+optionally disable SSH and GPG key scanning. Rebuild the system and make sure
+all the secrets continue to get decrypted, this time using the new PQ keys.
 
 ```nix
 { config, ... }:
@@ -430,57 +426,68 @@ optionally disable SSH and GPG key scanning:
 {
   sops.defaultSopsFile = "./secrets/${config.networking.hostName}/main.yaml";
   sops.age.keyFile = "/var/lib/sops-nix/age_key";
-  
+
   # Disable key generation to ensure it always uses your key or fails fast
   sops.age.generateKey = false;
 
-  # Optionally disable SSH/GPG key scanning
+  # Disable SSH/GPG key scanning
   sops.age.sshKeyPaths = [ ];
   sops.gnupg.sshKeyPaths = [ ];
 }
 ```
 
-### Removing classical recipients
+### Stage 4: Remove classical recipients
 
 Once the encrypted files have been updated with the new PQ recipients, the new
-PQ Age keys have been deployed to the hosts, and the systems have been rebuilt
-to decrypt secrets using the new PQ key, you can go back and remove all the
+PQ keys have been deployed to the hosts, and the systems have been rebuilt to
+decrypt secrets using the new PQ keys, you can go back and remove all the
 classical recipients from your `.sops.yaml`. Mind that you will need to run
-`updatekeys` once more, this time using the `pq_admin_1` private key.
+`sops updatekeys` once more, this time using the `pq_admin_1` private key.
 
+### Stage 5: Rotate your secrets
 
-## Rotate your secrets
-
-If you have stored your secrets in any medium that exposes history, you should
-rotate your secrets, meaning, change any passwords and values you generated
-and stored in the encrypted files.
+If you have stored your secrets in any medium that exposes history—like Git,
+you should rotate your secrets: regenerate and change any values stored in the
+encrypted files.
 
 If you don't rotate your secrets, an attacker that gains access to the history
 would simply target a previous version using classical cryptography,
 completely bypassing the post-quantum crytography recipients.
 
-
-## Change everything in a single commit
+### Stage 6: Be mindful of the Git history
 
 For migrations like this I like to do it all in a single commit so it exposes
-the least information. You can keep it in separate commits, but then you have
-to be smart about the order: first migrate to PQ recipients, then remove the
-classical recipients, _and then_ rotate the secrets. This order is paramount,
-otherwise the new secrets would still be encrypted with the classical
-recipients.
+the least amount of information. You can keep it in separate commits, but then
+you have to be smart about the order: first migrate to PQ recipients, then
+remove the classical recipients, _and then_ rotate the secrets. This order is
+paramount, otherwise there would be a version in history where the new secrets
+were encrypted with the classical recipients.
 
-### Fetching a local copy when your secrets are in another repository
+### Tip: Fetching a local copy when your secrets are in another repository
 
-If like me you keep your secrets in a different repository, you can override
+If, like me, you keep your secrets in a different repository, you can override
 your secrets input to point to a local path while you are migrating:
 
 ```sh { class="code-wrap" caption="Assuming your secrets repository is imaginatively declared as the input <code>secrets</code> in <code>flake.nix</code>" }
 # Deploying the current system
 $ nixos-rebuild --flake .# --sudo --override-input secrets /migration-pq switch
 
-# Building locally and deploying remotely
+# Building locally and deploying remotely to another host
 $ nixos-rebuild --flake .#remote_host --target remote@192.168.1.101 --sudo --ask-sudo-password --override-input secrets /migration-pq switch
 ```
+
+
+## What about SSH, GPG, and TLS?
+
+Great question, and very much out of the scope of this article. That being
+said, plenty of people have covered these technologies in the days since the
+advisory released, so I will link some articles I have found useful:
+
+[How to find and upgrade SSH and PGP keys using P‑256, ED25519, and Curve25519][sethmlarson SSH/PGP article]
+by Seth Larson.  
+[Post-Quantum GitHub SSH][paulbauer GitHub SSH article] by Paul Bauer.  
+[Forcing Nginx to use post-quantum key exchange][Nginx PQC key exchange article]
+by Alex.  
 
 
 
@@ -504,3 +511,6 @@ $ nixos-rebuild --flake .#remote_host --target remote@192.168.1.101 --sudo --ask
 [sops-nix custom GPG]: https://github.com/Mic92/sops-nix/pull/888
 [sops-nix home-manager module]: https://github.com/Mic92/sops-nix/blob/c60841d57ffe90c58b845298e873b63cca15afdd/README.md#use-with-home-manager
 [home-manager osConfig]: https://nix-community.github.io/home-manager/installation/nixos.html?highlight=osConfig
+[sethmlarson SSH/PGP article]: https://sethmlarson.dev/how-to-find-and-upgrade-256-bit-curve-keys
+[paulbauer GitHub SSH article]: https://bauer.codes/post/2026/12/post-quantum-github-ssh/
+[Nginx PQC key exchange article]: https://thinglab.org/2026/04/nginx_post_quantum_kex/
