@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+remove_exif() {
+	# Taken from:
+	# https://dunkirk.sh/blog/remove-exif-git-hook/
+	# https://jade.fyi/blog/pre-commit-exif-safety/
+
+	if ! command -v exiftool &> /dev/null; then
+		echo "Error: exiftool is not installed." >&2
+		exit 1
+	fi
+
+	while read -r file; do
+		case "$file" in
+			*.jpg|*.jpeg|*.png|*.gif|*.tiff|*.bmp|*.webp)
+				echo "Removing EXIF data from: $file"
+				exiftool -all= --icc_profile:all -tagsfromfile @ -orientation -overwrite_original "$file"
+				if [ $? -ne 0 ]; then
+					echo "Error: exiftool failed to process $file" >&2
+					exit 2
+				fi
+				git add "$file"
+				;;
+			*)
+				;;
+		esac
+	done < <(git diff --cached --name-only --diff-filter=ACMR)
+
+	exit 0
+}
+
+remove_exif

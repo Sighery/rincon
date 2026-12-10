@@ -15,6 +15,10 @@
           hugo
           exiftool
         ];
+
+        shellHook = ''
+          git config core.hooksPath .hooks
+        '';
       };
 
       ci = pkgs.mkShellNoCC {
